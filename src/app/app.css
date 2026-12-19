@@ -610,3 +610,34 @@ th {
   font-size: 0.74rem;
   color: #94a3b8;
 }
+
+/* Stitch-inspired Enterprise Polish */
+.page {
+  animation: fadeIn 0.25s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.kpi-card, .panel, .upload-card, .ai-card {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  transition: border-color 0.2s ease, transform 0.15s ease;
+}
+
+.kpi-card:hover {
+  border-color: #334155;
+  transform: translateY(-2px);
+}
+
+.table-wrap::-webkit-scrollbar,
+.pipeline-steps::-webkit-scrollbar {
+  height: 6px;
+}
+
+.table-wrap::-webkit-scrollbar-thumb,
+.pipeline-steps::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 999px;
+}
