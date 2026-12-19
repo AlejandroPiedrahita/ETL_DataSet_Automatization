@@ -1,0 +1,328 @@
+<div class="page">
+  <header class="topbar">
+    <div>
+      <span class="badge">Portfolio Project 01 · Angular + Vercel + Neon Postgres</span>
+      <h1>Smart Excel ETL &amp; Data Quality Dashboard</h1>
+      <p class="subtitle">
+        Carga, normalización, detección de anomalías y resumen ejecutivo con IA · Por Luis Alejandro Piedrahita Gómez
+      </p>
+    </div>
+    <div class="status-pill" [class.ok]="dbStatus() === 'connected'" [class.off]="dbStatus() === 'offline'">
+      <span class="dot"></span>
+      Neon DB: {{ dbStatus() === 'connected' ? 'Conectado' : dbStatus() === 'offline' ? 'Sin conexión' : 'Verificando...' }}
+    </div>
+  </header>
+
+  <section class="upload-card">
+    <div class="upload-info">
+      <h2>1. Cargar archivo Excel o CSV</h2>
+      <p>Sube un archivo <code>.xlsx</code>, <code>.xls</code> o <code>.csv</code> para validar tipos, nulos, correos, montos y duplicados.</p>
+    </div>
+    <div class="upload-actions">
+      <label class="btn btn-primary" [class.disabled]="isLoading()">
+        <input type="file" accept=".xlsx,.xls,.csv" (change)="onFileSelected($event)" [disabled]="isLoading()" hidden />
+        {{ isLoading() ? 'Procesando...' : 'Seleccionar Excel / CSV' }}
+      </label>
+      <select class="btn btn-secondary" (change)="onDemoSelected($event)" [disabled]="isLoading()">
+        <option value="">Probar Dataset Demo...</option>
+        @for (ds of demoDatasets; track ds.id) {
+          <option [value]="ds.id">{{ ds.label }}</option>
+        }
+      </select>
+    </div>
+  </section>
+
+  @if (errorMessage()) {
+    <div class="alert-error">{{ errorMessage() }}</div>
+  }
+
+  @if (activeJob(); as job) {
+    @if (usabilityVerdict(); as verdict) {
+      <section class="verdict-banner" [class]="verdict.level">
+        <div>
+          <span class="verdict-tag">Conclusión ETL</span>
+          <h2>{{ verdict.title }}</h2>
+          <p>{{ verdict.reason }}</p>
+        </div>
+        <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+          <button type="button" class="btn btn-primary" (click)="cleanAndDownloadColab()" [disabled]="rows().length === 0">
+            Limpiar (Colab) y Descargar (.xlsx)
+          </button>
+          <button type="button" class="btn btn-outline" (click)="exportCleaned()" [disabled]="rows().length === 0">
+            Exportar Solo Válidas (.xlsx)
+          </button>
+        </div>
+      </section>
+      @if (cleaningReport()) {
+        <div class="alert-success" style="background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.35); color: #86efac; padding: 0.75rem 1rem; border-radius: 10px; margin-bottom: 1.25rem; font-size: 0.9rem;">
+          {{ cleaningReport() }}
+        </div>
+      }
+    }
+
+    <section class="panel pipeline-panel">
+      <h2>Pipeline ETL Paso a Paso</h2>
+      <div class="pipeline-steps">
+        <div class="p-step done">
+          <span class="p-num">1</span>
+          <strong>Extract</strong>
+          <small>{{ job.total_rows }} filas leídas</small>
+        </div>
+        <div class="p-arrow">→</div>
+        <div class="p-step done">
+          <span class="p-num">2</span>
+          <strong>Profile &amp; Normalize</strong>
+          <small>Trim &amp; tipos</small>
+        </div>
+        <div class="p-arrow">→</div>
+        <div class="p-step done">
+          <span class="p-num">3</span>
+          <strong>Validate</strong>
+          <small>{{ anomalies().length }} hallazgos</small>
+        </div>
+        <div class="p-arrow">→</div>
+        <div class="p-step done">
+          <span class="p-num">4</span>
+          <strong>AI Summary</strong>
+          <small>Diagnóstico listo</small>
+        </div>
+        <div class="p-arrow">→</div>
+        <div class="p-step done">
+          <span class="p-num">5</span>
+          <strong>Load (Neon DB)</strong>
+          <small>{{ job.valid_rows }} válidas</small>
+        </div>
+      </div>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">Archivo</span>
+        <strong class="kpi-value small">{{ job.file_name }}</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Total Filas</span>
+        <strong class="kpi-value">{{ job.total_rows }}</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Filas Válidas</span>
+        <strong class="kpi-value success">{{ job.valid_rows }}</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Con Errores</span>
+        <strong class="kpi-value danger">{{ job.error_rows }}</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Duplicados</span>
+        <strong class="kpi-value warn">{{ job.duplicate_rows }}</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Quality Score</span>
+        <strong class="kpi-value">{{ job.quality_score }}%</strong>
+      </div>
+    </section>
+
+    <section class="charts-grid">
+      <div class="panel chart-card">
+        <h2>Distribución de Calidad</h2>
+        <div class="donut-wrap">
+          <svg viewBox="0 0 100 100" class="donut-svg">
+            <circle cx="50" cy="50" r="40" fill="none" stroke="#1f2937" stroke-width="12" />
+            <circle
+              cx="50" cy="50" r="40" fill="none" stroke="#4ade80" stroke-width="12"
+              [attr.stroke-dasharray]="qualityChart().validDash"
+              stroke-dashoffset="0"
+              transform="rotate(-90 50 50)"
+            />
+            <circle
+              cx="50" cy="50" r="40" fill="none" stroke="#f87171" stroke-width="12"
+              [attr.stroke-dasharray]="qualityChart().errorDash"
+              [attr.stroke-dashoffset]="qualityChart().errorOffset"
+              transform="rotate(-90 50 50)"
+            />
+            <circle
+              cx="50" cy="50" r="40" fill="none" stroke="#fbbf24" stroke-width="12"
+              [attr.stroke-dasharray]="qualityChart().dupDash"
+              [attr.stroke-dashoffset]="qualityChart().dupOffset"
+              transform="rotate(-90 50 50)"
+            />
+            <text x="50" y="53" text-anchor="middle" class="donut-text">{{ qualityChart().score }}%</text>
+          </svg>
+          <ul class="legend">
+            <li><span class="swatch valid"></span> Válidas ({{ qualityChart().validPct }}%)</li>
+            <li><span class="swatch error"></span> Errores ({{ qualityChart().errorPct }}%)</li>
+            <li><span class="swatch dup"></span> Duplicados ({{ qualityChart().dupPct }}%)</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel chart-card">
+        <h2>Anomalías por Tipo</h2>
+        @if (anomalyBreakdown().length === 0) {
+          <p class="empty">Sin anomalías en este lote.</p>
+        } @else {
+          <div class="bar-list">
+            @for (item of anomalyBreakdown(); track item.type) {
+              <div class="bar-row">
+                <div class="bar-meta">
+                  <code>{{ item.type }}</code>
+                  <span>{{ item.count }}</span>
+                </div>
+                <div class="bar-track">
+                  <div class="bar-fill" [class]="item.severity" [style.width.%]="item.pct"></div>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="panel chart-card">
+        <h2>Tendencia Quality Score</h2>
+        @if (historyTrend().length === 0) {
+          <p class="empty">Sin historial suficiente.</p>
+        } @else {
+          <div class="trend-bars">
+            @for (t of historyTrend(); track t.id) {
+              <div class="trend-col" (click)="selectJob(t.id)">
+                <span class="trend-val">{{ t.score }}%</span>
+                <div class="trend-track">
+                  <div class="trend-fill" [style.height.%]="t.score"></div>
+                </div>
+                <span class="trend-label">{{ t.label }}</span>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Mapa de Calor por Columna (Puntos Críticos)</h2>
+      @if (columnHeatmap().length === 0) {
+        <p class="empty">Todas las columnas están limpias (0 puntos de calor).</p>
+      } @else {
+        <div class="heatmap-grid">
+          @for (cell of columnHeatmap(); track cell.column) {
+            <div class="heat-cell" [class]="cell.heat">
+              <strong>{{ cell.column }}</strong>
+              <span class="heat-count">{{ cell.count }} incidencias</span>
+              <small>Alta: {{ cell.high }} · Media: {{ cell.medium }} · Baja: {{ cell.low }}</small>
+            </div>
+          }
+        </div>
+      }
+    </section>
+
+    @if (columnProfiles().length > 0) {
+      <section class="panel">
+        <h2>Perfilado de Columnas (Estadísticas, Outliers IQR &amp; PII)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Columna</th>
+                <th>Tipo</th>
+                <th>Nulos</th>
+                <th>Únicos</th>
+                <th>Min / Max / Media</th>
+                <th>Outliers IQR</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (col of columnProfiles(); track col.name) {
+                <tr>
+                  <td>
+                    <code>{{ col.name }}</code>
+                    @if (col.isPii) {
+                      <span class="sev high" style="margin-left: 6px;">PII</span>
+                    }
+                  </td>
+                  <td>{{ col.type }}</td>
+                  <td>{{ col.nullCount }}</td>
+                  <td>{{ col.uniqueCount }}</td>
+                  <td>
+                    @if (col.type === 'numeric') {
+                      {{ col.min }} / {{ col.max }} / {{ col.mean }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td>{{ col.outliersCount }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <section class="ai-card">
+      <div class="ai-header">
+        <h2>Resumen Ejecutivo (IA)</h2>
+        <button type="button" class="btn btn-outline" (click)="exportCleaned()" [disabled]="rows().length === 0">
+          Exportar Filas Limpias (.xlsx)
+        </button>
+      </div>
+      <p class="ai-text">{{ job.ai_summary || 'Sin resumen disponible.' }}</p>
+    </section>
+
+    <div class="split-grid">
+      <section class="panel">
+        <h2>Anomalías Detectadas ({{ anomalies().length }})</h2>
+        @if (anomalies().length === 0) {
+          <p class="empty">No se detectaron anomalías en este lote.</p>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fila</th>
+                  <th>Columna</th>
+                  <th>Severidad</th>
+                  <th>Detalle</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of anomalies(); track $index) {
+                  <tr>
+                    <td>#{{ item.row_number }}</td>
+                    <td><code>{{ item.column_name }}</code></td>
+                    <td>
+                      <span class="sev" [class]="'sev ' + item.severity">{{ item.severity }}</span>
+                    </td>
+                    <td>{{ item.message }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <section class="panel">
+        <h2>Historial en Neon Postgres ({{ jobs().length }})</h2>
+        @if (jobs().length === 0) {
+          <p class="empty">Aún no hay ejecuciones registradas.</p>
+        } @else {
+          <ul class="history-list">
+            @for (h of jobs(); track h.id) {
+              <li [class.active]="h.id === job.id" (click)="selectJob(h.id)">
+                <div>
+                  <strong>{{ h.file_name }}</strong>
+                  <small>{{ h.total_rows }} filas · {{ h.quality_score }}% calidad</small>
+                </div>
+                <span class="date">{{ h.created_at | date: 'short' }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    </div>
+  } @else {
+    <section class="empty-state">
+      <h2>Listo para analizar tu primer archivo</h2>
+      <p>Haz clic en <strong>Cargar Dataset Demo</strong> o sube tu propio Excel/CSV para ver el pipeline ETL en acción.</p>
+    </section>
+  }
+</div>
